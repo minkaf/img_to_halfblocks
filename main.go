@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"image"
 	_ "image/jpeg"
-	_ "golang.org/x/image/webp"
 	"log"
 	"math"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
+
+	_ "golang.org/x/image/webp"
 )
 
 type IntOrUint32 interface {
@@ -103,7 +105,7 @@ func averageColorNKernel(img image.Image, x, y int, kernelSize uint32) (uint32, 
 		offsetX := x + row[0]
 		offsetY := y + row[1]
 		var r, g, b, a uint32
-		if (offsetX >= 0 && offsetY >= 0 && offsetX < img.Bounds().Max.X && offsetY < img.Bounds().Max.Y) {
+		if offsetX >= 0 && offsetY >= 0 && offsetX < img.Bounds().Max.X && offsetY < img.Bounds().Max.Y {
 			r, g, b, a = img.At(offsetX, offsetY).RGBA()
 		}
 		totalR += r
@@ -135,7 +137,7 @@ func getImageOnline(url string) (image.Image, string, error) {
 }
 
 func getImageLocal(filepath string) (image.Image, string, error) {
-	file, err := os.Open("./butterfly.jpg")
+	file, err := os.Open(filepath)
 	if err != nil {
 		return nil, "", err
 	}
@@ -150,13 +152,28 @@ func main() {
 	// indigo := newColor(45, 27, 105)
 	// drawChecker(orange, indigo)
 
-	img, format, err := getImageOnline("https://backiee.com/static/wallpapers/456x257/267466.webp")
-
-	if err != nil {
-		log.Fatal(err)
+	args := os.Args[1:]
+	if len(args) < 2 {
+		log.Fatalf("Usage: img_to_haflblocks <filepath to image or url> <kernel size>")
 	}
 
-	kernelSize := 6
+	imgPath := args[0]
+
+	img, format, err := getImageLocal(imgPath)
+	if err != nil {
+		img, format, err = getImageOnline(imgPath)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	kernelSize, err := strconv.Atoi(args[1])
+	if err != nil {
+		log.Fatal("Kernel need to be an integer")
+	}
+	if kernelSize < 0 {
+		log.Fatal("Kernel need to be a positive number")
+	}
 	bounds := img.Bounds()
 	fmt.Printf("Format: %s, Width: %d, Height: %d\n", format, bounds.Dx(), bounds.Dy())
 
@@ -174,7 +191,7 @@ func main() {
 		colors = append(colors, rowColors)
 	}
 
-	for i := 0; i < len(colors) - 2; i += 2 {
+	for i := 0; i < len(colors)-2; i += 2 {
 		tRow := colors[i]
 		uRow := colors[i+1]
 		for j := range len(tRow) {
