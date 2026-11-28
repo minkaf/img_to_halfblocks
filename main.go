@@ -3,13 +3,16 @@ package main
 import (
 	"fmt"
 	"image"
+	imgColor "image/color"
 	_ "image/jpeg"
-	_ "golang.org/x/image/webp"
+	"image/png"
 	"log"
 	"math"
 	"net/http"
 	"os"
 	"time"
+
+	_ "golang.org/x/image/webp"
 )
 
 type IntOrUint32 interface {
@@ -103,7 +106,7 @@ func averageColorNKernel(img image.Image, x, y int, kernelSize uint32) (uint32, 
 		offsetX := x + row[0]
 		offsetY := y + row[1]
 		var r, g, b, a uint32
-		if (offsetX >= 0 && offsetY >= 0 && offsetX < img.Bounds().Max.X && offsetY < img.Bounds().Max.Y) {
+		if offsetX >= 0 && offsetY >= 0 && offsetX < img.Bounds().Max.X && offsetY < img.Bounds().Max.Y {
 			r, g, b, a = img.At(offsetX, offsetY).RGBA()
 		}
 		totalR += r
@@ -145,18 +148,61 @@ func getImageLocal(filepath string) (image.Image, string, error) {
 	return img, format, err
 }
 
+func saveImageToDisk(outputPath string, bounds image.Rectangle, kernelSize int, colors [][][]uint32) error {
+	w := bounds.Dx() / kernelSize
+	h := bounds.Dy() / kernelSize
+	outImg := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		rowColors := colors[y]
+		for x := range w {
+			r := uint8(rowColors[x][0])
+			g := uint8(rowColors[x][1])
+			b := uint8(rowColors[x][2])
+			a := uint8(rowColors[x][3])
+			outImg.Set(x, y, imgColor.RGBA{R: r, G: g, B: b, A: a})
+		}
+	}
+
+	file, err := os.Create(outputPath)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	if err := png.Encode(file, outImg); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func printImage(colors [][][]uint32) {
+	for i := 0; i < len(colors)-2; i += 2 {
+		tRow := colors[i]
+		uRow := colors[i+1]
+		for j := range len(tRow) {
+			t := tRow[j]
+			u := uRow[j]
+			tColor := newColor(t[0], t[1], t[2])
+			uColor := newColor(u[0], u[1], u[2])
+			fmt.Print(getHalfBlock(tColor, uColor))
+		}
+		fmt.Println()
+	}
+	fmt.Println()
+}
+
 func main() {
 	// orange := newColor(255, 140, 66)
 	// indigo := newColor(45, 27, 105)
 	// drawChecker(orange, indigo)
 
-	img, format, err := getImageOnline("https://backiee.com/static/wallpapers/456x257/267466.webp")
-
+	img, format, err := getImageLocal("./butterfly.jpg")
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	kernelSize := 6
+	kernelSize := 16
 	bounds := img.Bounds()
 	fmt.Printf("Format: %s, Width: %d, Height: %d\n", format, bounds.Dx(), bounds.Dy())
 
@@ -174,17 +220,6 @@ func main() {
 		colors = append(colors, rowColors)
 	}
 
-	for i := 0; i < len(colors) - 2; i += 2 {
-		tRow := colors[i]
-		uRow := colors[i+1]
-		for j := range len(tRow) {
-			t := tRow[j]
-			u := uRow[j]
-			tColor := newColor(t[0], t[1], t[2])
-			uColor := newColor(u[0], u[1], u[2])
-			fmt.Print(getHalfBlock(tColor, uColor))
-		}
-		fmt.Println()
-	}
-	fmt.Println()
+	printImage(colors)
+	saveImageToDisk("output.png", bounds, kernelSize, colors)
 }
